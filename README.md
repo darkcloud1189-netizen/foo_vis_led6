@@ -1,27 +1,26 @@
-# foo_vis_led6: spettro LED a 6 canali (foobar2000 x64)
+# foo_vis_led6 - Spettro LED multicanale per foobar2000
 
-## Build
-Richiede VS 2022 aggiornato (C++ desktop, ATL non necessario), CMake >= 3.24 e l'SDK di foobar2000.
-La cartella SDK deve contenere pfc/, foobar2000/ e columns_ui-sdk/ (https://github.com/reupen/columns_ui-sdk).
+Analizzatore di spettro e V-meter a LED fino a 6 canali (FL, FR, FC, LFE, SL/BL, SR/BR).
 
-    cmake -S . -B build -A x64 -DFB2K_SDK_ROOT=C:/dev/fb2k-sdk
-    cmake --build build --config Release
+## Funzioni
+- Spettro da 10 Hz a 30 kHz con 36, 72, 144 o 288 barre
+- Canali a scelta, più un canale TOT che li riunisce tutti
+- Vista in righe, a griglia o sovrapposta
+- V-meter di picco: 6 canali, solo generale (TOT) o entrambi
+- Scala da -50 a +6 dB e diciture delle frequenze
+- Colori personalizzabili fino a 3 sfumature
+- Balistica, finestra Hann o Blackman-Harris, ponderazione K
+- Le frequenze oltre il limite del brano sono segnate come non disponibili
 
-Senza Columns UI: -DLED6_COLUMNS_UI=OFF. Solo test: -DLED6_TESTS_ONLY=ON.
-Installazione: comprimere foo_vis_led6.dll in un .zip, rinominarlo .fb2k-component
-e aprirlo con foobar2000 (struttura x64: la DLL va nella cartella x64/ dello zip).
+## Requisiti
+- Windows
+- foobar2000 2.0 o successivo (32 o 64 bit)
+- Columns UI supportato (non ancora provato)
 
-## Stato di verifica
-- Core (DSP, mappa canali, preset, serializzazione, coda): compilato e testato con g++ su Linux.
-- Renderer: solo controllo sintattico con MinGW.
-- Agganci SDK (src/fb2k) e CMake: scritti sugli header reali, MAI compilati con MSVC.
+## Installazione
+1. In **Actions** apri l'ultima compilazione riuscita e scarica `foo_vis_led6`.
+2. Rinomina il file in `foo_vis_led6.fb2k-component`, senza estrarlo.
+3. Aprilo con foobar2000 e riavvia.
+4. Attiva la modifica del layout e aggiungi **Spettro LED 6 canali**.
 
-## Agganci SDK
-- visualisation_manager::create_stream, get_absolute_time, get_chunk_absolute: view.cpp
-- ui_element / ui_element_instance: dui_element.cpp
-- uie::container_uie_window_v3, uie::window_factory: cui_panel.cpp
-- cfg_var_modern::cfg_blob: store.cpp (solo SDK 2.0+)
-- DECLARE_COMPONENT_VERSION: component.cpp
-
-## Dipendenze dalla versione dell'SDK
-audio_sample è double su x64 (SDK 2.0); visualisation_stream e cfg_blob vanno ricontrollati se si cambia SDK.
+Tutte le opzioni si trovano nel menu del tasto destro sul pannello.
