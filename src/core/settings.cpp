@@ -80,7 +80,7 @@ bool parsePreset(const std::string& text, Preset& out) {
 
 // Serializzazione binaria versionata, con controlli sui limiti.
 namespace {
-constexpr uint32_t kMagic = 0x3644454C, kVersion = 2;
+constexpr uint32_t kMagic = 0x3644454C, kVersion = 4;
 struct Writer {
     std::vector<uint8_t> b;
     template<class T> void put(const T& v) { auto p = reinterpret_cast<const uint8_t*>(&v); b.insert(b.end(), p, p + sizeof v); }
@@ -107,18 +107,26 @@ std::vector<uint8_t> Settings::serialize() const {
     for (const auto& p : presets) w.str(formatPreset(p));
     w.put(uint32_t(overrides.size()));
     for (const auto& o : overrides) w.put(o);
+    w.put(visible);
+    w.put(meters);
     return w.b;
 }
 bool Settings::deserialize(const void* data, size_t size, Settings& out) {
     Reader r{static_cast<const uint8_t*>(data), size};
-    if (!data || r.get<uint32_t>() != kMagic || r.get<uint32_t>() != kVersion) return false;
+    if (!data || r.get<uint32_t>() != kMagic) return false;
+    const auto version = r.get<uint32_t>();
+    if (version < 2 || version > kVersion) return false;
     Settings s;
     fields(s, [&](auto& v) { v = r.get<std::remove_reference_t<decltype(v)>>(); });
     const auto np = r.get<uint32_t>(); if (!r.ok || np == 0 || np > 64) return false;
     for (uint32_t i = 0; i < np; ++i) { Preset p; if (!parsePreset(r.str(), p)) return false; s.presets.push_back(std::move(p)); }
     const auto no = r.get<uint32_t>(); if (!r.ok || no > 4096) return false;
     for (uint32_t i = 0; i < no; ++i) s.overrides.push_back(r.get<Override>());
+    if (version >= 3) s.visible = r.get<uint32_t>() & 63;
+    if (version >= 4) s.meters = r.get<MeterMode>();
     if (!r.ok) return false;
+    if (s.meters > MeterMode::ChannelsAndTotal) s.meters = MeterMode::Channels;
+    if (!s.visible) s.visible = 63;
     s.ledCount = std::clamp(s.ledCount, 8, 96);
     if (!(s.ledMaxDb > s.ledMinDb)) { s.ledMinDb = -50; s.ledMaxDb = 6; }
     out = std::move(s); return true;

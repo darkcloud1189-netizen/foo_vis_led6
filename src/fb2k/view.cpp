@@ -135,6 +135,16 @@ void SpectrumView::contextMenu(POINT screen) {
         }
         AppendMenuW(o, MF_POPUP, UINT_PTR(all), L"Questa banda, tutti i canali");
     }
+    h = sub(L"Canali nello spettro");
+    for (int c = 0; c < kChannels; ++c) {
+        wchar_t t[16]; swprintf(t, 16, L"%hs", kChannelNames[c]);
+        item(h, 60 + c, t, (s.visible >> c & 1) != 0);
+    }
+    item(h, 66, L"Tutti i canali", s.visible == 63);
+    h = sub(L"V-meter a destra");
+    item(h, 70, L"6 canali", s.meters == MeterMode::Channels);
+    item(h, 71, L"Solo generale (TOT)", s.meters == MeterMode::Total);
+    item(h, 72, L"6 canali + generale", s.meters == MeterMode::ChannelsAndTotal);
     h = sub(L"Colori dei V-meter");
     item(h, 50, L"1 colore..."); item(h, 51, L"2 sfumature..."); item(h, 52, L"3 sfumature...");
     item(m, 1, L"Rimuovi tutti gli override");
@@ -147,8 +157,8 @@ void SpectrumView::contextMenu(POINT screen) {
         item(h, 10 + i, t, s.dsp.octaveFraction == 0 && s.dsp.customBands == kBars[i]);
     }
     h = sub(L"Vista");
-    item(h, 20, L"6 righe", s.view == ViewMode::Stacked);
-    item(h, 21, L"Affiancata (griglia 2x3)", s.view == ViewMode::Grid);
+    item(h, 20, L"In righe", s.view == ViewMode::Stacked);
+    item(h, 21, L"Affiancata (griglia)", s.view == ViewMode::Grid);
     item(h, 22, L"Sovrapposta", s.view == ViewMode::Overlay);
     h = sub(L"Balistica (attack / release)");
     item(h, 30, L"Veloce: 3 ms / 60 dB/s"); item(h, 31, L"Media: 8 ms / 30 dB/s"); item(h, 32, L"Lenta: 50 ms / 12 dB/s");
@@ -187,6 +197,13 @@ void SpectrumView::contextMenu(POINT screen) {
         if (i == s.presets.size()) s.presets.push_back(p); else s.presets[i] = p;
         s.globalPreset = int(i); s.overrides.clear();   // vale per tutti i V-meter
     }
+    else if (id >= 60 && id <= 65) {
+        const uint32_t next = s.visible ^ (1u << (id - 60));
+        if (!next) { MessageBeep(MB_ICONWARNING); return; }   // almeno un canale
+        s.visible = next;
+    }
+    else if (id == 66) s.visible = 63;
+    else if (id >= 70 && id <= 72) s.meters = MeterMode(id - 70);
     else if (id >= 20 && id <= 22) s.view = ViewMode(id - 20);
     else if (id == 30) { s.dsp.attackMs = 3; s.dsp.releaseDbPerS = 60; }
     else if (id == 31) { s.dsp.attackMs = 8; s.dsp.releaseDbPerS = 30; }

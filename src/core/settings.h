@@ -6,11 +6,14 @@ namespace led6 {
 struct Stop { float db; uint32_t rgba; };     // 0xRRGGBBAA
 struct Preset { std::string name; bool gradient = false; std::vector<Stop> stops; };
 struct Override { uint32_t channelMask; float fLo, fHi; int preset; }; // in Hz: sopravvive al cambio bande
+enum class MeterMode : uint8_t { Channels, Total, ChannelsAndTotal };
 enum class ViewMode : uint8_t { Stacked, Grid, Overlay };
 
 struct Settings {
     AnalyzerParams dsp;
     ViewMode view = ViewMode::Stacked;
+    MeterMode meters = MeterMode::Channels;
+    uint32_t visible = 63;            // canali mostrati nello spettro (bit 0..5)
     float ledMinDb = -50.f, ledMaxDb = 6.f;
     int ledCount = 28, globalPreset = 0;
     std::vector<Preset> presets;

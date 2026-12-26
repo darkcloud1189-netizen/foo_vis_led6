@@ -25,9 +25,10 @@ private:
     void discard();
     void layout(const Frame& f);
     void drawStatic(const Frame& f);
-    void drawDbAxis(const D2D1_RECT_F& plot);
+    void drawDbAxis(const D2D1_RECT_F& plot, const std::vector<float>& marks);
     void drawFreqAxis(const D2D1_RECT_F& plot, const Frame& f);
-    void drawGrid(const D2D1_RECT_F& r);
+    void drawGrid(const D2D1_RECT_F& r, const std::vector<float>& marks);
+    std::vector<float> pickMarks(const D2D1_RECT_F& r, std::initializer_list<float> byPriority, float gap) const;
     void drawMeters(const Frame& f, bool full);
     D2D1_RECT_F ledRect(const D2D1_RECT_F& r, int i) const;
     float dbToY(const D2D1_RECT_F& r, float db) const;
@@ -53,8 +54,11 @@ private:
     Microsoft::WRL::ComPtr<IDWriteTextFormat> right_, center_;
     D2D1_RECT_F meterArea_{};
     float footerTop_ = 0;
-    std::vector<float> grid_;                // dB con riga ed etichetta
-    uint32_t meterKey_[kChannels]{}; int meterText_[kChannels]{};
+    std::vector<float> grid_, meterGrid_;                // dB con riga ed etichetta
+    uint32_t meterKey_[kChannels + 1]{}; int meterText_[kChannels + 1]{};
+    // id 0..5 = canale, 6 = generale (il picco piu alto tra tutti i canali)
+    std::vector<int> meterIds() const;
+    void meterData(const Frame& f, int id, bool& on, float& level, float& peak) const;
     int bands_ = 0; uint32_t mask_ = 0, sr_ = 0, clip_ = 0; float fLo0_ = 0;
 };
 }
