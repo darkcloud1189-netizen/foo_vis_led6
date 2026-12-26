@@ -35,6 +35,9 @@ private:
     void drawColumn(int panel, int band, const Frame& f);
     void drawClip(int panel, const Frame& f);
     uint32_t columnKey(int ch, int band, const Frame& f) const;
+    // ch 0..5 = canale, 6 = TOT (per banda, il valore piu alto tra i canali)
+    void bandData(const Frame& f, int ch, int band, bool& on, float& level, float& peak) const;
+    bool inPanel(const Panel& p, int ch) const;
     D2D1_RECT_F columnRect(const Panel& p, int band) const;
     void fill(const D2D1_RECT_F& r, uint32_t rgba, float alpha = 1.f);
     void text(const wchar_t* s, const D2D1_RECT_F& r, uint32_t rgba);

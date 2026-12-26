@@ -13,7 +13,7 @@ struct Settings {
     AnalyzerParams dsp;
     ViewMode view = ViewMode::Stacked;
     MeterMode meters = MeterMode::Channels;
-    uint32_t visible = 63;            // canali mostrati nello spettro (bit 0..5)
+    uint32_t visible = 63;            // spettro: bit 0..5 canali, bit 6 = TOT
     float ledMinDb = -50.f, ledMaxDb = 6.f;
     int ledCount = 28, globalPreset = 0;
     std::vector<Preset> presets;

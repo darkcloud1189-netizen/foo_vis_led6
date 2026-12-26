@@ -80,8 +80,12 @@ void LedRenderer::layout(const Frame& f) {
     footerTop_ = std::max(kTop + 20, size.height - kFooter);
     meterArea_ = D2D1::RectF(std::floor(size.width - strip + kAxisW), kTop, size.width, footerTop_);
     std::vector<int> shown;
-    for (int c = 0; c < kChannels; ++c) if (s_.visible >> c & 1) shown.push_back(c);
-    if (s_.view == ViewMode::Overlay) shown = {-1};
+    if (s_.view == ViewMode::Overlay) {
+        if (s_.visible & 63) shown.push_back(-1);
+        if (s_.visible >> kChannels & 1) shown.push_back(kChannels);
+    } else {
+        for (int c = 0; c <= kChannels; ++c) if (s_.visible >> c & 1) shown.push_back(c);
+    }
     const int n = int(shown.size());
     const int cols = s_.view == ViewMode::Grid && n > 1 ? 2 : 1;
     const int rows = (n + cols - 1) / cols;
@@ -93,9 +97,9 @@ void LedRenderer::layout(const Frame& f) {
     grid_ = pickMarks(panels_[0].r, {0,-50,6,-20,-10,-30,-40,-6,3,-3,-15,-25,-35,-45}, 10.f);
     meterGrid_ = pickMarks(meterArea_, {0,-3,-5,-50,6,-10,-20,-30,-40,3,-15,-25,-35,-45}, 8.f);
     std::fill_n(meterKey_, kChannels + 1, 0xFFFFFFFFu); std::fill_n(meterText_, kChannels + 1, 1000000);
-    cache_.assign(panels_.size() * size_t(bands_) * kChannels, 0xFFFFFFFFu);
-    presetOf_.resize(size_t(kChannels) * bands_);
-    for (int c = 0; c < kChannels; ++c)
+    cache_.assign(panels_.size() * size_t(bands_) * (kChannels + 1), 0xFFFFFFFFu);
+    presetOf_.resize(size_t(kChannels + 1) * bands_);
+    for (int c = 0; c <= kChannels; ++c)
         for (int b = 0; b < bands_; ++b)
             presetOf_[size_t(c) * bands_ + b] = uint8_t(s_.presetFor(c, std::sqrt(f.fLo[b] * f.fHi[b])));
 }
@@ -141,8 +145,21 @@ int LedRenderer::segments(float db) const {
     const float t = (db - s_.ledMinDb) / (s_.ledMaxDb - s_.ledMinDb);
     return std::clamp(int(std::floor(t * s_.ledCount + 1e-3f)), 0, s_.ledCount);
 }
+void LedRenderer::bandData(const Frame& f, int ch, int band, bool& on, float& level, float& peak) const {
+    on = false; level = peak = kFloorDb;
+    for (int c = 0; c < kChannels; ++c) {
+        if ((ch < kChannels && c != ch) || !(f.activeMask >> c & 1)) continue;
+        on = true; level = std::max(level, f.level[c][band]); peak = std::max(peak, f.peak[c][band]);
+    }
+}
+bool LedRenderer::inPanel(const Panel& p, int ch) const {
+    if (p.channel >= 0) return ch == p.channel;
+    return ch < kChannels && (s_.visible >> ch & 1);
+}
 uint32_t LedRenderer::columnKey(int ch, int band, const Frame& f) const {
-    return uint32_t(segments(f.level[ch][band])) | uint32_t(segments(f.peak[ch][band])) << 16;
+    bool on; float level, peak;
+    bandData(f, ch, band, on, level, peak);
+    return on ? uint32_t(segments(level)) | uint32_t(segments(peak)) << 16 : 0u;
 }
 void LedRenderer::drawDbAxis(const D2D1_RECT_F& r, const std::vector<float>& marks) {
     wchar_t buf[16];
@@ -202,6 +219,7 @@ void LedRenderer::drawStatic(const Frame& f) {
         const Panel& p = panels_[i];
         const int c = p.channel;
         if (c < 0) swprintf(buf, 64, L"Sovrapposti");
+        else if (c == kChannels) swprintf(buf, 64, L"TOT (tutti i canali insieme)");
         else swprintf(buf, 64, L"%hs%ls", kChannelNames[c], (f.activeMask >> c & 1) ? L"" : L" (assente)");
         text(buf, D2D1::RectF(p.r.left + 2, p.r.top - kTop, p.r.right - 60, p.r.top), kText);
         drawDbAxis(p.r, grid_);
@@ -265,11 +283,13 @@ void LedRenderer::drawColumn(int pi, int b, const Frame& f) {
     }
     for (int i = 0; i < s_.ledCount; ++i) fill(segRect(i), 0x1A1F26FF);
     const float dbPerSeg = (s_.ledMaxDb - s_.ledMinDb) / s_.ledCount;
-    for (int c = 0; c < kChannels; ++c) {
-        if (p.channel >= 0 ? c != p.channel : !(s_.visible >> c & 1)) continue;
-        if (!(f.activeMask >> c & 1)) continue;
+    for (int c = 0; c <= kChannels; ++c) {
+        if (!inPanel(p, c)) continue;
+        bool on; float level, peak;
+        bandData(f, c, b, on, level, peak);
+        if (!on) continue;
         const ColorLut& lut = luts_[presetOf_[size_t(c) * bands_ + b]];
-        const int lit = segments(f.level[c][b]), pk = segments(f.peak[c][b]);
+        const int lit = segments(level), pk = segments(peak);
         const float alpha = p.channel < 0 ? 0.45f : 1.f;
         for (int i = 0; i < lit; ++i) fill(segRect(i), lut.at(s_.ledMinDb + i * dbPerSeg), alpha);
         if (pk > 0) fill(segRect(pk - 1), p.channel < 0 ? kChColor[c] : lut.at(s_.ledMinDb + (pk - 1) * dbPerSeg));
@@ -281,7 +301,8 @@ void LedRenderer::drawColumn(int pi, int b, const Frame& f) {
 void LedRenderer::drawClip(int pi, const Frame& f) {
     const Panel& p = panels_[pi];
     const D2D1_RECT_F r = D2D1::RectF(p.r.right - 58, p.r.top - kTop + 1, p.r.right - 2, p.r.top - 2);
-    const bool on = p.channel < 0 ? (f.clipMask & s_.visible) != 0 : (f.clipMask >> p.channel & 1) != 0;
+    const bool on = p.channel < 0 ? (f.clipMask & s_.visible) != 0
+                  : p.channel == kChannels ? f.clipMask != 0 : (f.clipMask >> p.channel & 1) != 0;
     fill(r, on ? 0xD50000FF : kBg);
     if (on) text(L"  CLIP", r, 0xFFFFFFFF);
 }
@@ -296,10 +317,10 @@ void LedRenderer::render(HWND wnd, const Frame& f) {
     for (int p = 0; p < int(panels_.size()); ++p) {
         for (int b = 0; b < bands_; ++b) {
             bool dirty = full;
-            for (int c = 0; c < kChannels; ++c) {
-                if (panels_[p].channel >= 0 && c != panels_[p].channel) continue;
+            for (int c = 0; c <= kChannels; ++c) {
+                if (!inPanel(panels_[p], c)) continue;
                 const uint32_t key = columnKey(c, b, f);
-                uint32_t& old = cache_[(size_t(p) * bands_ + b) * kChannels + c];
+                uint32_t& old = cache_[(size_t(p) * bands_ + b) * (kChannels + 1) + c];
                 if (key != old) { old = key; dirty = true; }
             }
             if (dirty) { begin(); drawColumn(p, b, f); }

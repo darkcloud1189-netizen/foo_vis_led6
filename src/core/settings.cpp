@@ -122,7 +122,7 @@ bool Settings::deserialize(const void* data, size_t size, Settings& out) {
     for (uint32_t i = 0; i < np; ++i) { Preset p; if (!parsePreset(r.str(), p)) return false; s.presets.push_back(std::move(p)); }
     const auto no = r.get<uint32_t>(); if (!r.ok || no > 4096) return false;
     for (uint32_t i = 0; i < no; ++i) s.overrides.push_back(r.get<Override>());
-    if (version >= 3) s.visible = r.get<uint32_t>() & 63;
+    if (version >= 3) s.visible = r.get<uint32_t>() & 127;
     if (version >= 4) s.meters = r.get<MeterMode>();
     if (!r.ok) return false;
     if (s.meters > MeterMode::ChannelsAndTotal) s.meters = MeterMode::Channels;

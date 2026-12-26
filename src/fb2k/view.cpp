@@ -127,7 +127,7 @@ void SpectrumView::contextMenu(POINT screen) {
     for (int i = 0; i < int(s.presets.size()); ++i) item(h, 100 + i, wide(s.presets[i].name).c_str(), i == s.globalPreset);
     if (onBand && f.bandCount) {
         wchar_t title[80];
-        swprintf(title, 80, L"Override %.0f-%.0f Hz (%hs)", lo, hi, ch < 0 ? "tutti" : kChannelNames[ch]);
+        swprintf(title, 80, L"Override %.0f-%.0f Hz (%hs)", lo, hi, ch < 0 ? "tutti" : ch < kChannels ? kChannelNames[ch] : "TOT");
         HMENU o = sub(title), all = CreatePopupMenu();
         for (int i = 0; i < int(s.presets.size()); ++i) {
             item(o, 200 + i, wide(s.presets[i].name).c_str());
@@ -140,7 +140,10 @@ void SpectrumView::contextMenu(POINT screen) {
         wchar_t t[16]; swprintf(t, 16, L"%hs", kChannelNames[c]);
         item(h, 60 + c, t, (s.visible >> c & 1) != 0);
     }
-    item(h, 66, L"Tutti i canali", s.visible == 63);
+    item(h, 66, L"Tutti i 6 canali", (s.visible & 63) == 63);
+    AppendMenuW(h, MF_SEPARATOR, 0, nullptr);
+    item(h, 67, L"TOT (tutti insieme in un unico spettro)", (s.visible >> 6 & 1) != 0);
+    item(h, 68, L"Solo TOT", s.visible == 64);
     h = sub(L"V-meter a destra");
     item(h, 70, L"6 canali", s.meters == MeterMode::Channels);
     item(h, 71, L"Solo generale (TOT)", s.meters == MeterMode::Total);
@@ -168,7 +171,7 @@ void SpectrumView::contextMenu(POINT screen) {
     const UINT id = UINT(TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, screen.x, screen.y, 0, wnd_, nullptr));
     DestroyMenu(m);
     if (!id) return;
-    if (id >= 300) s.overrides.push_back({63u, lo, hi, int(id - 300)});
+    if (id >= 300) s.overrides.push_back({127u, lo, hi, int(id - 300)});
     else if (id >= 200) s.overrides.push_back({ch < 0 ? 63u : 1u << ch, lo, hi, int(id - 200)});
     else if (id >= 100) s.globalPreset = int(id - 100);
     else if (id == 1) s.overrides.clear();
@@ -202,7 +205,9 @@ void SpectrumView::contextMenu(POINT screen) {
         if (!next) { MessageBeep(MB_ICONWARNING); return; }   // almeno un canale
         s.visible = next;
     }
-    else if (id == 66) s.visible = 63;
+    else if (id == 66) s.visible |= 63;
+    else if (id == 67) { const uint32_t next = s.visible ^ 64u; if (!next) return; s.visible = next; }
+    else if (id == 68) s.visible = 64;
     else if (id >= 70 && id <= 72) s.meters = MeterMode(id - 70);
     else if (id >= 20 && id <= 22) s.view = ViewMode(id - 20);
     else if (id == 30) { s.dsp.attackMs = 3; s.dsp.releaseDbPerS = 60; }
