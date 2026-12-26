@@ -1,0 +1,58 @@
+cmake_minimum_required(VERSION 3.24)
+project(foo_vis_led6 CXX)
+set(CMAKE_CXX_STANDARD 23)   # i progetti dell'SDK recente richiedono l'ultimo standard
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+option(LED6_TESTS_ONLY "Solo core e test (senza SDK)" OFF)
+option(LED6_COLUMNS_UI "Pannello Columns UI" ON)
+
+add_library(led6_core STATIC src/core/analyzer.cpp src/core/settings.cpp)
+target_include_directories(led6_core PUBLIC src/core)
+enable_testing()
+add_executable(core_test tests/core_test.cpp)
+target_link_libraries(core_test led6_core)
+add_test(NAME core COMMAND core_test)
+if(LED6_TESTS_ONLY)
+  return()
+endif()
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "Solo x64")
+endif()
+set(FB2K_SDK_ROOT "" CACHE PATH "Cartella con pfc/, foobar2000/ e columns_ui-sdk/")
+if(NOT EXISTS "${FB2K_SDK_ROOT}/foobar2000/SDK/foobar2000.h")
+  message(FATAL_ERROR "Imposta -DFB2K_SDK_ROOT=...")
+endif()
+
+# Legge l'elenco dei sorgenti dal .vcxproj ufficiale: segue le versioni dell'SDK.
+function(sdk_lib name vcxproj)
+  get_filename_component(dir "${FB2K_SDK_ROOT}/${vcxproj}" DIRECTORY)
+  file(STRINGS "${FB2K_SDK_ROOT}/${vcxproj}" lines REGEX "<ClCompile Include=")
+  set(src)
+  foreach(l IN LISTS lines)
+    string(REGEX REPLACE ".*Include=\"([^\"]+)\".*" "\\1" f "${l}")
+    string(REPLACE "\\" "/" f "${f}")
+    list(APPEND src "${dir}/${f}")
+  endforeach()
+  add_library(${name} STATIC ${src})
+  target_include_directories(${name} PUBLIC "${FB2K_SDK_ROOT}" "${FB2K_SDK_ROOT}/foobar2000")
+  target_compile_definitions(${name} PUBLIC UNICODE _UNICODE NOMINMAX)
+  target_compile_options(${name} PUBLIC /utf-8 /Zc:__cplusplus)
+endfunction()
+
+sdk_lib(pfc pfc/pfc.vcxproj)
+sdk_lib(fb2k_sdk foobar2000/SDK/foobar2000_SDK.vcxproj)
+sdk_lib(fb2k_client foobar2000/foobar2000_component_client/foobar2000_component_client.vcxproj)
+target_link_libraries(fb2k_sdk PUBLIC pfc)
+
+add_library(foo_vis_led6 SHARED
+  src/fb2k/component.cpp src/fb2k/store.cpp src/fb2k/view.cpp
+  src/fb2k/dui_element.cpp src/render/led_renderer.cpp)
+target_compile_options(foo_vis_led6 PRIVATE /utf-8 /W3)
+target_link_libraries(foo_vis_led6 PRIVATE led6_core fb2k_client fb2k_sdk pfc
+  "${FB2K_SDK_ROOT}/foobar2000/shared/shared-x64.lib" d2d1 dwrite)
+if(LED6_COLUMNS_UI)
+  sdk_lib(cui_sdk columns_ui-sdk/columns_ui-sdk.vcxproj)
+  target_link_libraries(cui_sdk PUBLIC fb2k_sdk comctl32 shlwapi)
+  target_sources(foo_vis_led6 PRIVATE src/fb2k/cui_panel.cpp)
+  target_link_libraries(foo_vis_led6 PRIVATE cui_sdk)
+endif()
