@@ -42,7 +42,7 @@ void SpectrumView::attach(HWND wnd) {
     worker_ = std::jthread(&SpectrumView::workerMain, std::ref(*engine_));
     try {
         visualisation_manager::get()->create_stream(stream_, visualisation_manager::KStreamFlagNewFFT);
-    } catch (std::exception const& ex) { console::formatter() << "LED6: " << ex.what(); }
+        } catch (std::exception const& ex) { console::print(ex.what()); }
     QueryPerformanceFrequency(&qpf_); QueryPerformanceCounter(&lastTick_);
     SetTimer(wnd_, 1, 15, nullptr);           // ~64 Hz: la risoluzione di WM_TIMER non è garantita
 }
