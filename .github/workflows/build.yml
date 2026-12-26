@@ -9,16 +9,21 @@ jobs:
         run: |
           git clone https://github.com/marc2k3/foobar2000-sdk C:/fb2k-sdk
           git -C C:/fb2k-sdk checkout 07d30157647fece54cd4c6220c9c96195de5626e1032da54116573ebdb78cae8
-      - name: Configura
-        run: cmake -S . -B build -A x64 -DFB2K_SDK_ROOT=C:/fb2k-sdk
-      - name: Compila
-        run: cmake --build build --config Release --parallel
+      - name: Compila 32 bit
+        run: |
+          cmake -S . -B build32 -A Win32 -DFB2K_SDK_ROOT=C:/fb2k-sdk
+          cmake --build build32 --config Release --parallel
+      - name: Compila 64 bit
+        run: |
+          cmake -S . -B build64 -A x64 -DFB2K_SDK_ROOT=C:/fb2k-sdk
+          cmake --build build64 --config Release --parallel
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build64 -C Release --output-on-failure
       - name: Prepara pacchetto
         run: |
           New-Item -ItemType Directory pkg/x64
-          Copy-Item build/Release/foo_vis_led6.dll pkg/x64/
+          Copy-Item build32/Release/foo_vis_led6.dll pkg/
+          Copy-Item build64/Release/foo_vis_led6.dll pkg/x64/
       - uses: actions/upload-artifact@v4
         with:
           name: foo_vis_led6
