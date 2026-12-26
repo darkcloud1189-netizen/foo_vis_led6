@@ -15,9 +15,12 @@ if(LED6_TESTS_ONLY)
   return()
 endif()
 
-if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-  message(FATAL_ERROR "Solo x64")
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+  set(FB2K_SHARED_LIB shared-x64.lib)
+else()
+  set(FB2K_SHARED_LIB shared-Win32.lib)
 endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)  # nessun redistributable richiesto
 set(FB2K_SDK_ROOT "" CACHE PATH "Cartella con pfc/, foobar2000/ e columns_ui-sdk/")
 if(NOT EXISTS "${FB2K_SDK_ROOT}/foobar2000/SDK/foobar2000.h")
   message(FATAL_ERROR "Imposta -DFB2K_SDK_ROOT=...")
@@ -49,7 +52,7 @@ add_library(foo_vis_led6 SHARED
   src/fb2k/dui_element.cpp src/render/led_renderer.cpp)
 target_compile_options(foo_vis_led6 PRIVATE /utf-8 /W3)
 target_link_libraries(foo_vis_led6 PRIVATE led6_core fb2k_client fb2k_sdk pfc
-  "${FB2K_SDK_ROOT}/foobar2000/shared/shared-x64.lib" d2d1 dwrite)
+  "${FB2K_SDK_ROOT}/foobar2000/shared/${FB2K_SHARED_LIB}" d2d1 dwrite)
 if(LED6_COLUMNS_UI)
   sdk_lib(cui_sdk columns_ui-sdk/columns_ui-sdk.vcxproj)
   target_link_libraries(cui_sdk PUBLIC fb2k_sdk comctl32 shlwapi)
