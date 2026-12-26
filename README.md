@@ -1,5 +1,7 @@
 # foo_vis_led6 - Spettro LED multicanale per foobar2000
 
+![Spettro LED in foobar2000](schermata.png)
+
 Analizzatore di spettro e V-meter a LED fino a 6 canali (FL, FR, FC, LFE, SL/BL, SR/BR).
 
 ## Funzioni
@@ -18,9 +20,6 @@ Analizzatore di spettro e V-meter a LED fino a 6 canali (FL, FR, FC, LFE, SL/BL,
 - Columns UI supportato (non ancora provato)
 
 ## Installazione
-1. In **Actions** apri l'ultima compilazione riuscita e scarica `foo_vis_led6`.
-2. Rinomina il file in `foo_vis_led6.fb2k-component`, senza estrarlo.
-3. Aprilo con foobar2000 e riavvia.
-4. Attiva la modifica del layout e aggiungi **Spettro LED 6 canali**.
+Installazione: scaricare il file .fb2k-component, aprirlo con foobar2000 e riavviare.
 
 Tutte le opzioni si trovano nel menu del tasto destro sul pannello.
