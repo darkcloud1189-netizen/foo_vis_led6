@@ -135,6 +135,8 @@ void SpectrumView::contextMenu(POINT screen) {
         }
         AppendMenuW(o, MF_POPUP, UINT_PTR(all), L"Questa banda, tutti i canali");
     }
+    h = sub(L"Colori dei V-meter");
+    item(h, 50, L"1 colore..."); item(h, 51, L"2 sfumature..."); item(h, 52, L"3 sfumature...");
     item(m, 1, L"Rimuovi tutti gli override");
     item(m, 2, L"Copia preset globale negli appunti");
     item(m, 3, L"Importa preset dagli appunti");
@@ -167,6 +169,24 @@ void SpectrumView::contextMenu(POINT screen) {
         s.presets.push_back(p); s.globalPreset = int(s.presets.size()) - 1;
     }
     else if (id >= 10 && id <= 13) { s.dsp.octaveFraction = 0; s.dsp.customBands = 36 << (id - 10); }
+    else if (id >= 50 && id <= 52) {
+        const int n = int(id) - 49;
+        uint32_t col[3] = {0x00C853FF, 0xFFD600FF, 0xFF1744FF};
+        const wchar_t* titles[3] = {L"Colore dei volumi bassi", L"Colore dei volumi medi", L"Colore dei volumi alti"};
+        const int which[3][3] = {{0, 0, 0}, {0, 2, 0}, {0, 1, 2}};
+        const float db[3][3] = {{-50, 0, 0}, {-50, 0, 0}, {-50, -15, 0}};
+        Preset p{"Personalizzato", true, {}};
+        for (int i = 0; i < n; ++i) {
+            const int k = which[n - 1][i];
+            uint32_t c = col[k];
+            if (!pickColor(wnd_, n == 1 ? L"Colore dei V-meter" : titles[k], c)) return;
+            p.stops.push_back({db[n - 1][i], c});
+        }
+        size_t i = 0;
+        while (i < s.presets.size() && s.presets[i].name != p.name) ++i;
+        if (i == s.presets.size()) s.presets.push_back(p); else s.presets[i] = p;
+        s.globalPreset = int(i); s.overrides.clear();   // vale per tutti i V-meter
+    }
     else if (id >= 20 && id <= 22) s.view = ViewMode(id - 20);
     else if (id == 30) { s.dsp.attackMs = 3; s.dsp.releaseDbPerS = 60; }
     else if (id == 31) { s.dsp.attackMs = 8; s.dsp.releaseDbPerS = 30; }

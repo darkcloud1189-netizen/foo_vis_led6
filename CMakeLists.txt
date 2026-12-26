@@ -52,7 +52,7 @@ add_library(foo_vis_led6 SHARED
   src/fb2k/dui_element.cpp src/render/led_renderer.cpp)
 target_compile_options(foo_vis_led6 PRIVATE /utf-8 /W3)
 target_link_libraries(foo_vis_led6 PRIVATE led6_core fb2k_client fb2k_sdk pfc
-  "${FB2K_SDK_ROOT}/foobar2000/shared/${FB2K_SHARED_LIB}" d2d1 dwrite)
+  "${FB2K_SDK_ROOT}/foobar2000/shared/${FB2K_SHARED_LIB}" d2d1 dwrite comdlg32)
 if(LED6_COLUMNS_UI)
   sdk_lib(cui_sdk columns_ui-sdk/columns_ui-sdk.vcxproj)
   target_link_libraries(cui_sdk PUBLIC fb2k_sdk comctl32 shlwapi)

@@ -1,12 +1,33 @@
 #include "led_renderer.h"
+#include <commdlg.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 namespace led6 {
 namespace {
-constexpr float kTop = 16.f, kBottom = 14.f, kGap = 4.f;
+constexpr float kTop = 16.f, kFooter = 40.f, kGap = 4.f, kAxisW = 28.f;
 constexpr uint32_t kBg = 0x0B0D10FF, kText = 0x9AA4AFFF;
 constexpr uint32_t kChColor[kChannels] = {0xFF5252FF,0x448AFFFF,0xFFFFFFFF,0xFFAB40FF,0x69F0AEFF,0xE040FBFF};
+}
+namespace {
+UINT_PTR CALLBACK colorHook(HWND h, UINT msg, WPARAM, LPARAM lp) {
+    if (msg == WM_INITDIALOG) {
+        const auto* cc = reinterpret_cast<const CHOOSECOLORW*>(lp);
+        SetWindowTextW(h, reinterpret_cast<const wchar_t*>(cc->lCustData));
+    }
+    return 0;
+}
+}
+bool pickColor(HWND owner, const wchar_t* title, uint32_t& rgba) {
+    static COLORREF custom[16]{};
+    CHOOSECOLORW cc{}; cc.lStructSize = sizeof cc; cc.hwndOwner = owner;
+    cc.rgbResult = RGB(rgba >> 24, (rgba >> 16) & 255, (rgba >> 8) & 255);
+    cc.lpCustColors = custom; cc.Flags = CC_FULLOPEN | CC_RGBINIT | CC_ENABLEHOOK;
+    cc.lpfnHook = colorHook; cc.lCustData = reinterpret_cast<LPARAM>(title);
+    if (!ChooseColorW(&cc)) return false;
+    rgba = uint32_t(GetRValue(cc.rgbResult)) << 24 | uint32_t(GetGValue(cc.rgbResult)) << 16 |
+           uint32_t(GetBValue(cc.rgbResult)) << 8 | 255u;
+    return true;
 }
 void LedRenderer::setSettings(const Settings& s) {
     s_ = s; luts_.resize(s_.presets.size());
@@ -22,6 +43,15 @@ bool LedRenderer::ensureDevice(HWND wnd) {
                 DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 10.f, L"it-IT", format_.GetAddressOf()))) return false;
         format_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     }
+    auto make = [&](Microsoft::WRL::ComPtr<IDWriteTextFormat>& f, DWRITE_TEXT_ALIGNMENT align) {
+        if (f) return true;
+        if (FAILED(dwrite_->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 10.f, L"it-IT", f.GetAddressOf()))) return false;
+        f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        f->SetTextAlignment(align);
+        return true;
+    };
+    if (!make(right_, DWRITE_TEXT_ALIGNMENT_TRAILING) || !make(center_, DWRITE_TEXT_ALIGNMENT_CENTER)) return false;
     if (!rt_) {
         RECT rc; GetClientRect(wnd, &rc);
         auto props = D2D1::RenderTargetProperties(); props.dpiX = props.dpiY = 96.f; // 1 unità = 1 pixel
@@ -43,15 +73,28 @@ void LedRenderer::layout(const Frame& f) {
     const auto size = rt_->GetSize();
     panels_.clear();
     bands_ = f.bandCount; mask_ = f.activeMask; sr_ = f.sampleRate; fLo0_ = f.fLo[0];
-    if (s_.view == ViewMode::Overlay) panels_.push_back({D2D1::RectF(0, 0, size.width, size.height), -1});
-    else {
-        const int cols = s_.view == ViewMode::Grid ? 2 : 1, rows = kChannels / cols;
-        const float w = std::floor(size.width / cols), h = std::floor(size.height / rows);
-        for (int c = 0; c < kChannels; ++c) {
-            const float x = float(c % cols) * w, y = float(c / cols) * h;
-            panels_.push_back({D2D1::RectF(x, y, x + w - kGap, y + h - kGap), c});
-        }
+    const float strip = std::floor(std::min(std::clamp(size.width * 0.14f, 180.f, 280.f), size.width * 0.35f));
+    const float areaW = size.width - strip - kGap;
+    footerTop_ = std::max(kTop + 20, size.height - kFooter);
+    meterArea_ = D2D1::RectF(std::floor(size.width - strip + kAxisW), kTop, size.width, footerTop_);
+    const int cols = s_.view == ViewMode::Grid ? 2 : 1;
+    const int rows = s_.view == ViewMode::Overlay ? 1 : kChannels / cols;
+    const float w = std::floor(areaW / cols), h = std::floor(footerTop_ / rows);
+    for (int i = 0; i < rows * cols; ++i) {
+        const float x = float(i % cols) * w, y = float(i / cols) * h;
+        panels_.push_back({D2D1::RectF(x + kAxisW, y + kTop, x + w - kGap, y + h - 2),
+                           s_.view == ViewMode::Overlay ? -1 : i});
     }
+    // Righe della griglia: in ordine di importanza, senza sovrapporre le etichette.
+    grid_.clear();
+    const D2D1_RECT_F first = panels_[0].r;
+    for (float db : {0.f, -50.f, 6.f, -20.f, -10.f, -30.f, -40.f, -6.f, 3.f, -3.f, -15.f, -25.f, -35.f, -45.f}) {
+        if (db < s_.ledMinDb || db > s_.ledMaxDb) continue;
+        bool free = true;
+        for (float g : grid_) free &= std::fabs(dbToY(first, g) - dbToY(first, db)) >= 10.f;
+        if (free) grid_.push_back(db);
+    }
+    std::fill_n(meterKey_, kChannels, 0xFFFFFFFFu); std::fill_n(meterText_, kChannels, 1000000);
     cache_.assign(panels_.size() * size_t(bands_) * kChannels, 0xFFFFFFFFu);
     presetOf_.resize(size_t(kChannels) * bands_);
     for (int c = 0; c < kChannels; ++c)
@@ -60,8 +103,22 @@ void LedRenderer::layout(const Frame& f) {
 }
 D2D1_RECT_F LedRenderer::columnRect(const Panel& p, int band) const {
     const float w = (p.r.right - p.r.left) / float(bands_);
-    return D2D1::RectF(std::floor(p.r.left + band * w), p.r.top + kTop,
-                       std::floor(p.r.left + (band + 1) * w), p.r.bottom - kBottom);
+    return D2D1::RectF(std::floor(p.r.left + band * w), p.r.top,
+                       std::floor(p.r.left + (band + 1) * w), p.r.bottom);
+}
+float LedRenderer::dbToY(const D2D1_RECT_F& r, float db) const {
+    return std::floor(r.bottom - (db - s_.ledMinDb) / (s_.ledMaxDb - s_.ledMinDb) * (r.bottom - r.top));
+}
+D2D1_RECT_F LedRenderer::ledRect(const D2D1_RECT_F& r, int i) const {
+    const float segH = (r.bottom - r.top) / float(s_.ledCount);
+    const float y1 = std::floor(r.bottom - i * segH), y0 = std::floor(r.bottom - (i + 1) * segH);
+    return D2D1::RectF(r.left, y0 + (segH > 2.5f ? 1.f : 0.f), r.right, y1);
+}
+void LedRenderer::drawGrid(const D2D1_RECT_F& r) {
+    for (float db : grid_) {
+        const float y = std::min(dbToY(r, db), r.bottom - 1);
+        fill(D2D1::RectF(r.left, y, r.right, y + 1), db == 0 ? 0xFFFFFF80 : 0xFFFFFF38);
+    }
 }
 void LedRenderer::fill(const D2D1_RECT_F& r, uint32_t c, float alpha) {
     brush_->SetColor(D2D1::ColorF((c >> 24) / 255.f, (c >> 16 & 255) / 255.f, (c >> 8 & 255) / 255.f,
@@ -79,38 +136,107 @@ int LedRenderer::segments(float db) const {
 uint32_t LedRenderer::columnKey(int ch, int band, const Frame& f) const {
     return uint32_t(segments(f.level[ch][band])) | uint32_t(segments(f.peak[ch][band])) << 16;
 }
+void LedRenderer::drawDbAxis(const D2D1_RECT_F& r) {
+    wchar_t buf[16];
+    for (float db : grid_) {
+        const float y = dbToY(r, db);
+        swprintf(buf, 16, db > 0 ? L"+%d" : L"%d", int(db));
+        brush_->SetColor(D2D1::ColorF(kText >> 8));
+        rt_->DrawText(buf, UINT32(wcslen(buf)), right_.Get(),
+            D2D1::RectF(r.left - kAxisW, y - 7, r.left - 3, y + 7), brush_.Get());
+    }
+}
+void LedRenderer::drawFreqAxis(const D2D1_RECT_F& plot, const Frame& f) {
+    static const float kMain[] = {10,20,50,100,200,500,1000,2000,5000,10000,20000,30000};
+    static const float kAll[] = {12.5f,16,25,31.5f,40,63,80,125,160,250,315,400,630,800,1250,1600,2500,3150,
+        4000,6300,8000,12500,16000,25000,14,18,22.4f,28,36,45,56,71,90,112,140,180,224,280,355,450,560,710,
+        900,1120,1400,1800,2240,2800,3550,4500,5600,7100,9000,11200,14000,18000,22400,28000};
+    std::vector<float> used;
+    const float y = footerTop_ + 2;
+    auto put = [&](float hz) {
+        const float t = std::log(hz / f.fLo[0]) / std::log(f.fHi[bands_ - 1] / f.fLo[0]);
+        if (t < -0.001f || t > 1.001f) return;
+        const float x = std::floor(plot.left + std::clamp(t, 0.f, 1.f) * (plot.right - plot.left));
+        const float tx = std::clamp(x, plot.left + 6, plot.right - 6);
+        for (float u : used) if (std::fabs(u - tx) < 11.f) return;
+        used.push_back(tx);
+        fill(D2D1::RectF(x, footerTop_, x + 1, y + 2), kText);
+        wchar_t buf[16];
+        swprintf(buf, 16, hz >= 1000 ? L"%gk" : L"%g", hz >= 1000 ? hz / 1000 : hz);
+        const D2D1_POINT_2F o = D2D1::Point2F(tx, y + 3);     // testo ruotato di 90 gradi
+        rt_->SetTransform(D2D1::Matrix3x2F::Rotation(-90.f, o));
+        brush_->SetColor(D2D1::ColorF(kText >> 8));
+        rt_->DrawText(buf, UINT32(wcslen(buf)), right_.Get(),
+            D2D1::RectF(o.x - 34, o.y - 7, o.x, o.y + 7), brush_.Get());
+        rt_->SetTransform(D2D1::Matrix3x2F::Identity());
+    };
+    for (float hz : kMain) put(hz);
+    for (float hz : kAll) put(hz);
+}
 void LedRenderer::drawStatic(const Frame& f) {
     rt_->Clear(D2D1::ColorF(kBg >> 8));
     wchar_t buf[64];
+    const size_t cols = s_.view == ViewMode::Grid ? 2 : 1;
     for (size_t i = 0; i < panels_.size(); ++i) {
         const Panel& p = panels_[i];
         const int c = p.channel;
         if (c < 0) swprintf(buf, 64, L"Sovrapposti");
         else swprintf(buf, 64, L"%hs%ls", kChannelNames[c], (f.activeMask >> c & 1) ? L"" : L" (assente)");
-        text(buf, D2D1::RectF(p.r.left + 2, p.r.top, p.r.right - 60, p.r.top + kTop), kText);
-        float lastX = -100;
-        for (float hz : {10.f,20.f,50.f,100.f,200.f,500.f,1000.f,2000.f,5000.f,10000.f,20000.f}) {
-            const float x = p.r.left + (p.r.right - p.r.left) * std::log(hz / f.fLo[0]) /
-                            std::log(f.fHi[bands_ - 1] / f.fLo[0]);
-            if (x < p.r.left || x > p.r.right - 14 || x - lastX < 28) continue;
-            swprintf(buf, 64, hz >= 1000 ? L"%gk" : L"%g", hz >= 1000 ? hz / 1000 : hz);
-            text(buf, D2D1::RectF(x, p.r.bottom - kBottom, x + 30, p.r.bottom), kText); lastX = x;
+        text(buf, D2D1::RectF(p.r.left + 2, p.r.top - kTop, p.r.right - 60, p.r.top), kText);
+        drawDbAxis(p.r);
+        if (i + cols >= panels_.size()) drawFreqAxis(p.r, f);   // solo l'ultima riga
+    }
+}
+void LedRenderer::drawMeters(const Frame& f, bool full) {
+    const D2D1_RECT_F& a = meterArea_;
+    const float slot = std::floor((a.right - a.left) / kChannels);
+    const ColorLut& lut = luts_[std::clamp(s_.globalPreset, 0, int(luts_.size()) - 1)];
+    const float dbPerSeg = (s_.ledMaxDb - s_.ledMinDb) / s_.ledCount;
+    if (full) drawDbAxis(a);
+    for (int c = 0; c < kChannels; ++c) {
+        const D2D1_RECT_F bar = D2D1::RectF(a.left + c * slot + 3, a.top, a.left + (c + 1) * slot - 3, a.bottom);
+        const bool on = (f.activeMask >> c & 1) != 0;
+        const int lit = on ? segments(f.meter[c]) : 0, pk = on ? segments(f.meterPeak[c]) : 0;
+        const uint32_t key = uint32_t(lit) | uint32_t(pk) << 16;
+        const int value = !on || f.meterPeak[c] < -99 ? -100000 : int(std::lround(f.meterPeak[c] * 10));
+        if (full) {
+            wchar_t name[16]; swprintf(name, 16, L"%hs", kChannelNames[c]);
+            brush_->SetColor(D2D1::ColorF(kText >> 8));
+            rt_->DrawText(name, UINT32(wcslen(name)), center_.Get(),
+                D2D1::RectF(bar.left - 3, a.top - kTop, bar.right + 3, a.top), brush_.Get());
+        }
+        if (full || key != meterKey_[c]) {
+            meterKey_[c] = key;
+            fill(D2D1::RectF(bar.left - 3, a.top, bar.right + 3, a.bottom), kBg);
+            for (int i = 0; i < s_.ledCount; ++i) fill(ledRect(bar, i), 0x1A1F26FF);
+            for (int i = 0; i < lit; ++i) fill(ledRect(bar, i), lut.at(s_.ledMinDb + i * dbPerSeg));
+            if (pk > 0) fill(ledRect(bar, pk - 1), lut.at(s_.ledMinDb + (pk - 1) * dbPerSeg));
+            drawGrid(D2D1::RectF(bar.left - 3, bar.top, bar.right + 3, bar.bottom));
+        }
+        if (full || value != meterText_[c]) {
+            meterText_[c] = value;
+            const D2D1_RECT_F r = D2D1::RectF(bar.left - 3, a.bottom + 3, bar.right + 3, a.bottom + 18);
+            fill(r, kBg);
+            wchar_t buf[16];
+            if (value == -100000) swprintf(buf, 16, L"--");
+            else swprintf(buf, 16, L"%.1f", value / 10.0);
+            brush_->SetColor(D2D1::ColorF(0xE6EDF3));
+            rt_->DrawText(buf, UINT32(wcslen(buf)), center_.Get(), r, brush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
     }
+    if (full) text(L"dB (picco)", D2D1::RectF(a.left, a.bottom + 20, a.right, a.bottom + 34), kText);
 }
 void LedRenderer::drawColumn(int pi, int b, const Frame& f) {
     const Panel& p = panels_[pi];
     D2D1_RECT_F col = columnRect(p, b);
     fill(col, kBg);
-    const float segH = (col.bottom - col.top) / float(s_.ledCount);
+    const D2D1_RECT_F whole = col;
     if (col.right - col.left > 2) col.right -= 1;
     const bool dead = f.state[b] == BandState::Unavailable;
-    auto segRect = [&](int i) {
-        const float y1 = std::floor(col.bottom - i * segH), y0 = std::floor(col.bottom - (i + 1) * segH);
-        return D2D1::RectF(col.left, y0 + (segH > 2.5f ? 1.f : 0.f), col.right, y1);
-    };
+    auto segRect = [&](int i) { return ledRect(col, i); };
     if (dead) {                              // tratteggio: non disponibile, non "silenzio"
         for (int i = 0; i < s_.ledCount; i += 2) fill(segRect(i), 0x4A2F55FF);
+        drawGrid(whole);
         return;
     }
     for (int i = 0; i < s_.ledCount; ++i) fill(segRect(i), 0x1A1F26FF);
@@ -124,12 +250,13 @@ void LedRenderer::drawColumn(int pi, int b, const Frame& f) {
         for (int i = 0; i < lit; ++i) fill(segRect(i), lut.at(s_.ledMinDb + i * dbPerSeg), alpha);
         if (pk > 0) fill(segRect(pk - 1), p.channel < 0 ? kChColor[c] : lut.at(s_.ledMinDb + (pk - 1) * dbPerSeg));
     }
+    drawGrid(whole);
     if (f.state[b] == BandState::Partial)    // banda troncata a Nyquist
         fill(D2D1::RectF(col.left, col.top, col.right, col.top + 2), 0xFFB300FF);
 }
 void LedRenderer::drawClip(int pi, const Frame& f) {
     const Panel& p = panels_[pi];
-    const D2D1_RECT_F r = D2D1::RectF(p.r.right - 58, p.r.top + 1, p.r.right - 2, p.r.top + kTop - 2);
+    const D2D1_RECT_F r = D2D1::RectF(p.r.right - 58, p.r.top - kTop + 1, p.r.right - 2, p.r.top - 2);
     const bool on = p.channel < 0 ? f.clipMask != 0 : (f.clipMask >> p.channel & 1) != 0;
     fill(r, on ? 0xD50000FF : kBg);
     if (on) text(L"  CLIP", r, 0xFFFFFFFF);
@@ -155,6 +282,14 @@ void LedRenderer::render(HWND wnd, const Frame& f) {
         }
         if (full || f.clipMask != clip_) { begin(); drawClip(p, f); }
     }
+    bool meters = full;
+    for (int c = 0; c < kChannels; ++c) {
+        const bool on = (f.activeMask >> c & 1) != 0;
+        const uint32_t key = on ? uint32_t(segments(f.meter[c])) | uint32_t(segments(f.meterPeak[c])) << 16 : 0;
+        const int value = !on || f.meterPeak[c] < -99 ? -100000 : int(std::lround(f.meterPeak[c] * 10));
+        meters |= key != meterKey_[c] || value != meterText_[c];
+    }
+    if (meters) { begin(); drawMeters(f, full); }
     clip_ = f.clipMask; full_ = false;
     if (drawing && rt_->EndDraw() == D2DERR_RECREATE_TARGET) discard();
 }

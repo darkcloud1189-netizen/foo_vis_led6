@@ -37,5 +37,6 @@ struct Frame {                   // worker -> UI
     float fLo[kMaxBands]{}, fHi[kMaxBands]{};
     BandState state[kMaxBands]{};
     float level[kChannels][kMaxBands]{}, peak[kChannels][kMaxBands]{};
+    float meter[kChannels]{}, meterPeak[kChannels]{};  // picco campione per canale, dBFS
 };
 }

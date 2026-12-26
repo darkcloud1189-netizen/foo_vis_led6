@@ -29,6 +29,7 @@ private:
     size_t pos_ = 0;
     float level_[kChannels][kMaxBands]{}, peak_[kChannels][kMaxBands]{}, hold_[kChannels][kMaxBands]{};
     float clip_[kChannels]{};
+    float pending_[kChannels]{}, meter_[kChannels]{}, meterPk_[kChannels]{}, meterHold_[kChannels]{};
     float weight_[kMaxBands]{};
     void updateWeights();
 };

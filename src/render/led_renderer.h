@@ -9,6 +9,8 @@
 #include <vector>
 #include "../core/settings.h"
 namespace led6 {
+// Finestra colori di Windows; rgba = 0xRRGGBBAA. false se annullata.
+bool pickColor(HWND owner, const wchar_t* title, uint32_t& rgba);
 // Disegna solo le colonne cambiate (contenuto trattenuto nel render target).
 class LedRenderer {
 public:
@@ -18,11 +20,17 @@ public:
     void render(HWND wnd, const Frame& f);
     bool hitTest(POINT pt, int& channel, int& band) const;
 private:
-    struct Panel { D2D1_RECT_F r; int channel; }; // channel -1 = overlay
+    struct Panel { D2D1_RECT_F r; int channel; }; // r = area barre; channel -1 = overlay
     bool ensureDevice(HWND wnd);
     void discard();
     void layout(const Frame& f);
     void drawStatic(const Frame& f);
+    void drawDbAxis(const D2D1_RECT_F& plot);
+    void drawFreqAxis(const D2D1_RECT_F& plot, const Frame& f);
+    void drawGrid(const D2D1_RECT_F& r);
+    void drawMeters(const Frame& f, bool full);
+    D2D1_RECT_F ledRect(const D2D1_RECT_F& r, int i) const;
+    float dbToY(const D2D1_RECT_F& r, float db) const;
     void drawColumn(int panel, int band, const Frame& f);
     void drawClip(int panel, const Frame& f);
     uint32_t columnKey(int ch, int band, const Frame& f) const;
@@ -42,6 +50,11 @@ private:
     std::vector<Panel> panels_;
     std::vector<uint32_t> cache_;            // [pannello][banda][canale]
     bool full_ = true;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> right_, center_;
+    D2D1_RECT_F meterArea_{};
+    float footerTop_ = 0;
+    std::vector<float> grid_;                // dB con riga ed etichetta
+    uint32_t meterKey_[kChannels]{}; int meterText_[kChannels]{};
     int bands_ = 0; uint32_t mask_ = 0, sr_ = 0, clip_ = 0; float fLo0_ = 0;
 };
 }

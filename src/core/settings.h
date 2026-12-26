@@ -11,8 +11,8 @@ enum class ViewMode : uint8_t { Stacked, Grid, Overlay };
 struct Settings {
     AnalyzerParams dsp;
     ViewMode view = ViewMode::Stacked;
-    float ledMinDb = -60.f, ledMaxDb = 3.f;
-    int ledCount = 32, globalPreset = 0;
+    float ledMinDb = -50.f, ledMaxDb = 6.f;
+    int ledCount = 28, globalPreset = 0;
     std::vector<Preset> presets;
     std::vector<Override> overrides;
 

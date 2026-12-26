@@ -80,7 +80,7 @@ bool parsePreset(const std::string& text, Preset& out) {
 
 // Serializzazione binaria versionata, con controlli sui limiti.
 namespace {
-constexpr uint32_t kMagic = 0x3644454C, kVersion = 1;
+constexpr uint32_t kMagic = 0x3644454C, kVersion = 2;
 struct Writer {
     std::vector<uint8_t> b;
     template<class T> void put(const T& v) { auto p = reinterpret_cast<const uint8_t*>(&v); b.insert(b.end(), p, p + sizeof v); }
@@ -120,7 +120,7 @@ bool Settings::deserialize(const void* data, size_t size, Settings& out) {
     for (uint32_t i = 0; i < no; ++i) s.overrides.push_back(r.get<Override>());
     if (!r.ok) return false;
     s.ledCount = std::clamp(s.ledCount, 8, 96);
-    if (!(s.ledMaxDb > s.ledMinDb)) { s.ledMinDb = -60; s.ledMaxDb = 3; }
+    if (!(s.ledMaxDb > s.ledMinDb)) { s.ledMinDb = -50; s.ledMaxDb = 6; }
     out = std::move(s); return true;
 }
 }

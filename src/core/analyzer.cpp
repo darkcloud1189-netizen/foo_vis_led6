@@ -32,6 +32,7 @@ void Analyzer::reset() {
     for (int c = 0; c < kChannels; ++c) {
         std::fill_n(level_[c], kMaxBands, kFloorDb); std::fill_n(peak_[c], kMaxBands, kFloorDb);
         std::fill_n(hold_[c], kMaxBands, 0.f); clip_[c] = 0;
+        pending_[c] = 0; meterHold_[c] = 0; meter_[c] = meterPk_[c] = kFloorDb;
     }
 }
 void Analyzer::configure(uint32_t sr) {
@@ -67,6 +68,7 @@ void Analyzer::consume(const Block& b) {
         for (uint32_t i = 0; i < b.frames; ++i) {
             const float v = on ? b.data[c][i] : 0.f;
             if (on && std::fabs(v) >= clipLin) clip_[c] = p_.clipHoldMs / 1000.f;
+            pending_[c] = std::max(pending_[c], std::fabs(v));
             hist_[c][q] = v; q = (q + 1) & (cap - 1);
         }
     }
@@ -136,6 +138,18 @@ void Analyzer::analyze(float dt, bool silent, Frame& out) {
             if (st == BandState::Unavailable) { l = pk = kFloorDb; }
             out.level[c][b] = l; out.peak[c][b] = pk;
         }
+    }
+    for (int c = 0; c < kChannels; ++c) {   // V-meter di canale: attacco istantaneo
+        float t = kFloorDb;
+        if (!silent && ((mask_ >> c) & 1))
+            t = std::max(kFloorDb, 20.f * std::log10(pending_[c] + 1e-12f) + p_.calibrationDb);
+        pending_[c] = 0;
+        float& m = meter_[c]; float& pk = meterPk_[c];
+        m = t >= m ? t : std::max(t, m - p_.releaseDbPerS * dt);
+        if (t >= pk) { pk = t; meterHold_[c] = p_.peakHoldMs / 1000.f; }
+        else if (meterHold_[c] > 0) meterHold_[c] -= dt;
+        else pk = std::max(kFloorDb, pk - p_.peakDecayDbPerS * dt);
+        out.meter[c] = m; out.meterPeak[c] = pk;
     }
     for (int c = 0; c < kChannels; ++c)
         if (clip_[c] > 0) { out.clipMask |= 1u << c; clip_[c] -= dt; }
