@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 project(foo_vis_led6 CXX)
 set(CMAKE_CXX_STANDARD 23)   # i progetti dell'SDK recente richiedono l'ultimo standard
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)  # prima di ogni target
 option(LED6_TESTS_ONLY "Solo core e test (senza SDK)" OFF)
 option(LED6_COLUMNS_UI "Pannello Columns UI" ON)
 
@@ -20,7 +21,6 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
 else()
   set(FB2K_SHARED_LIB shared-Win32.lib)
 endif()
-set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)  # nessun redistributable richiesto
 set(FB2K_SDK_ROOT "" CACHE PATH "Cartella con pfc/, foobar2000/ e columns_ui-sdk/")
 if(NOT EXISTS "${FB2K_SDK_ROOT}/foobar2000/SDK/foobar2000.h")
   message(FATAL_ERROR "Imposta -DFB2K_SDK_ROOT=...")
