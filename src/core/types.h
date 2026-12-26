@@ -2,7 +2,7 @@
 #include <cstdint>
 namespace led6 {
 inline constexpr int kChannels = 6;          // FL FR FC LFE SL SR
-inline constexpr int kMaxBands = 256;
+inline constexpr int kMaxBands = 288;
 inline constexpr int kBlockFrames = 1024;
 inline constexpr float kFloorDb = -120.f;
 inline constexpr const char* kChannelNames[kChannels] = {"FL","FR","FC","LFE","SL/BL","SR/BR"};
@@ -13,8 +13,8 @@ enum class Window : uint8_t { Hann, BlackmanHarris };
 // POD: viaggia UI -> worker tramite triple buffer.
 struct AnalyzerParams {
     float fMin = 10.f, fMax = 30000.f;
-    int octaveFraction = 3;      // 0 = numero di bande custom
-    int customBands = 64;
+    int octaveFraction = 0;      // 0 = numero di bande custom
+    int customBands = 36;
     Window window = Window::Hann;
     bool kWeighting = false;
     float attackMs = 8.f, releaseDbPerS = 30.f;
