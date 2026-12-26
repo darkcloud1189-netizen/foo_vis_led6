@@ -12,7 +12,6 @@ public:
     void get_name(pfc::string_base& out) const override { out = "Spettro LED 6 canali"; }
     void get_category(pfc::string_base& out) const override { out = "Visualisations"; }
     unsigned get_type() const override { return uie::type_panel; }
-    bool get_is_single_instance() const override { return false; }
     uie::container_window_v3_config get_window_config() override {
         uie::container_window_v3_config c{L"foo_vis_led6_cui"};
         c.use_transparent_background = false;
