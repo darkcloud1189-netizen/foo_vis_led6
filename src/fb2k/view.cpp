@@ -42,7 +42,7 @@ void SpectrumView::attach(HWND wnd) {
     worker_ = std::jthread(&SpectrumView::workerMain, std::ref(*engine_));
     try {
         visualisation_manager::get()->create_stream(stream_, visualisation_manager::KStreamFlagNewFFT);
-        } catch (std::exception const& ex) { console::print(ex.what()); }
+    } catch (std::exception const& ex) { console::print(ex.what()); }
     QueryPerformanceFrequency(&qpf_); QueryPerformanceCounter(&lastTick_);
     SetTimer(wnd_, 1, 15, nullptr);           // ~64 Hz: la risoluzione di WM_TIMER non è garantita
 }
@@ -138,12 +138,12 @@ void SpectrumView::contextMenu(POINT screen) {
     item(m, 1, L"Rimuovi tutti gli override");
     item(m, 2, L"Copia preset globale negli appunti");
     item(m, 3, L"Importa preset dagli appunti");
-    h = sub(L"Bande");
-    item(h, 10, L"1/3 di ottava", s.dsp.octaveFraction == 3);
-    item(h, 11, L"1/6 di ottava", s.dsp.octaveFraction == 6);
-    item(h, 12, L"1/12 di ottava", s.dsp.octaveFraction == 12);
-    item(h, 13, L"64 bande", s.dsp.octaveFraction == 0 && s.dsp.customBands == 64);
-    item(h, 14, L"128 bande", s.dsp.octaveFraction == 0 && s.dsp.customBands == 128);
+    h = sub(L"Numero di barre");
+    constexpr int kBars[] = {36, 72, 144, 288};
+    for (int i = 0; i < 4; ++i) {
+        wchar_t t[16]; swprintf(t, 16, L"%d barre", kBars[i]);
+        item(h, 10 + i, t, s.dsp.octaveFraction == 0 && s.dsp.customBands == kBars[i]);
+    }
     h = sub(L"Vista");
     item(h, 20, L"6 righe", s.view == ViewMode::Stacked);
     item(h, 21, L"Affiancata (griglia 2x3)", s.view == ViewMode::Grid);
@@ -166,10 +166,7 @@ void SpectrumView::contextMenu(POINT screen) {
         if (!uGetClipboardString(text) || !parsePreset(text.get_ptr(), p) || s.presets.size() >= 64) { MessageBeep(MB_ICONWARNING); return; }
         s.presets.push_back(p); s.globalPreset = int(s.presets.size()) - 1;
     }
-    else if (id >= 10 && id <= 14) {
-        s.dsp.octaveFraction = id == 10 ? 3 : id == 11 ? 6 : id == 12 ? 12 : 0;
-        if (id >= 13) s.dsp.customBands = id == 13 ? 64 : 128;
-    }
+    else if (id >= 10 && id <= 13) { s.dsp.octaveFraction = 0; s.dsp.customBands = 36 << (id - 10); }
     else if (id >= 20 && id <= 22) s.view = ViewMode(id - 20);
     else if (id == 30) { s.dsp.attackMs = 3; s.dsp.releaseDbPerS = 60; }
     else if (id == 31) { s.dsp.attackMs = 8; s.dsp.releaseDbPerS = 30; }
